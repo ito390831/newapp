@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src appmedia:; connect-src 'none'">
+<title>議事録ローカル</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="tri"><i class="g"></i><i class="w"></i><i class="r"></i></span>
+    <span class="brand-name">議事録ローカル</span>
+    <span class="brand-sub">完全ローカル議事録</span>
+  </div>
+  <div class="topbar-actions">
+    <button id="btn-goto-settings" class="btn ghost">⚙ 設定</button>
+  </div>
+</header>
+
+<main>
+  <!-- ホーム -->
+  <section id="view-home" class="view">
+    <div class="home-actions">
+      <button id="btn-new-record" class="btn primary big">● 新規録音</button>
+      <button id="btn-import" class="btn outline big">📂 音声ファイル取込</button>
+    </div>
+    <div id="meeting-list" class="meeting-list"></div>
+    <p id="home-empty" class="empty hidden">まだ会議がありません。「新規録音」または「音声ファイル取込」から始めてください。</p>
+  </section>
+
+  <!-- 録音 -->
+  <section id="view-record" class="view hidden">
+    <div class="card center-card">
+      <h2 id="rec-title" class="card-title"></h2>
+      <div class="form-row">
+        <label>マイク</label>
+        <select id="rec-device"></select>
+      </div>
+      <div class="meter-wrap"><div id="rec-meter" class="meter"></div></div>
+      <div id="rec-timer" class="timer">00:00:00</div>
+      <div class="rec-controls">
+        <button id="btn-rec-toggle" class="rec-btn" title="録音開始">●</button>
+      </div>
+      <p id="rec-hint" class="hint">録音開始を押すと収音が始まります。停止すると処理設定へ進みます。</p>
+      <button id="btn-rec-back" class="btn ghost">← 戻る</button>
+    </div>
+  </section>
+
+  <!-- 処理（設定→進捗） -->
+  <section id="view-process" class="view hidden">
+    <div class="card center-card">
+      <h2 id="proc-title" class="card-title"></h2>
+      <div id="proc-config">
+        <p id="proc-info" class="hint"></p>
+        <div class="form-row">
+          <label>参加人数（空欄・0＝自動判定）</label>
+          <input type="number" id="proc-speakers" min="0" max="30" placeholder="自動">
+        </div>
+        <div class="btn-row">
+          <button id="btn-proc-start" class="btn primary big">▶ 処理開始</button>
+          <button id="btn-proc-back" class="btn ghost">← 戻る</button>
+        </div>
+      </div>
+      <div id="proc-progress" class="hidden">
+        <ul class="stages">
+          <li data-stage="prepare">音声準備（16kHz変換）</li>
+          <li data-stage="transcribe">文字起こし</li>
+          <li data-stage="diarize">話者分離</li>
+          <li data-stage="finalize">議事録生成</li>
+        </ul>
+        <div class="bar-wrap"><div id="proc-bar" class="bar"></div></div>
+        <p id="proc-message" class="hint"></p>
+        <div class="btn-row">
+          <button id="btn-proc-cancel" class="btn danger">中断</button>
+          <button id="btn-proc-done-back" class="btn ghost hidden">← 一覧へ</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- エディタ -->
+  <section id="view-editor" class="view hidden">
+    <div class="editor-toolbar">
+      <button id="btn-ed-back" class="btn ghost">←</button>
+      <input id="ed-title" class="title-input" placeholder="会議名">
+      <span id="ed-save-status" class="save-status">保存済み</span>
+      <span class="spacer"></span>
+      <button id="btn-rediarize" class="btn outline sm">話者分離やり直し</button>
+      <select id="ed-template" class="sm"></select>
+      <button id="btn-tpl-edit" class="btn outline sm">テンプレ編集</button>
+      <button id="btn-preview" class="btn outline sm">プレビュー</button>
+      <button id="btn-exp-md" class="btn primary sm">MD出力</button>
+      <button id="btn-exp-docx" class="btn primary sm">Word出力</button>
+      <button id="btn-exp-txt" class="btn outline sm">TXT出力</button>
+    </div>
+    <div class="speaker-bar" id="speaker-bar"></div>
+    <div class="editor-split">
+      <div class="pane pane-left">
+        <div class="pane-head">
+          <span>発言録</span>
+          <audio id="ed-audio" controls preload="metadata"></audio>
+        </div>
+        <div id="transcript" class="transcript"></div>
+      </div>
+      <div class="pane pane-right">
+        <div class="pane-head"><span>議事録</span></div>
+        <div class="minutes-form" id="minutes-form">
+          <div class="grid2">
+            <div class="form-row"><label>日付</label><input type="date" id="mn-date"></div>
+            <div class="form-row"><label>時間</label>
+              <div class="time-range"><input id="mn-tstart" placeholder="10:00"><span>〜</span><input id="mn-tend" placeholder="11:00"></div>
+            </div>
+          </div>
+          <div class="form-row"><label>場所</label><input id="mn-location" placeholder="第1会議室"></div>
+          <div class="form-row">
+            <label>出席者 <button id="btn-fill-attendees" class="btn tiny outline">話者から反映</button></label>
+            <input id="mn-attendees" placeholder="田中、佐藤、鈴木">
+          </div>
+          <div class="form-row"><label>議題</label><textarea id="mn-agenda" rows="3"></textarea></div>
+          <div class="form-row"><label>決定事項 <span class="hint-inline">（発言録の「決定」ボタンからも転記）</span></label>
+            <div id="mn-decisions" class="item-list"></div>
+            <div class="add-row"><input id="add-decision" placeholder="決定事項を追加"><button id="btn-add-decision" class="btn tiny primary">追加</button></div>
+          </div>
+          <div class="form-row"><label>TODO <span class="hint-inline">（発言録の「TODO」ボタンからも転記）</span></label>
+            <div id="mn-todos" class="item-list"></div>
+            <div class="add-row"><input id="add-todo" placeholder="TODOを追加"><button id="btn-add-todo" class="btn tiny primary">追加</button></div>
+          </div>
+          <div class="form-row"><label>備考</label><textarea id="mn-notes" rows="3"></textarea></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 設定 -->
+  <section id="view-settings" class="view hidden">
+    <div class="card center-card wide">
+      <h2 class="card-title">設定</h2>
+      <div class="form-row">
+        <label>実行バイナリフォルダ（whisper-cli.exe／任意: ffmpeg.exe）</label>
+        <div class="path-row"><code id="set-bindir"></code><button id="btn-pick-bin" class="btn tiny outline">変更</button></div>
+        <div class="status-line"><span id="st-whisper"></span><span id="st-node"></span><span id="st-ffmpeg"></span></div>
+      </div>
+      <div class="form-row">
+        <label>モデルフォルダ（ggml-*.bin／話者分離モデル）</label>
+        <div class="path-row"><code id="set-modelsdir"></code><button id="btn-pick-models" class="btn tiny outline">変更</button></div>
+        <div class="status-line"><span id="st-seg"></span><span id="st-emb"></span></div>
+      </div>
+      <div class="grid2">
+        <div class="form-row"><label>whisperモデル</label><select id="set-model"></select></div>
+        <div class="form-row"><label>スレッド数</label><input type="number" id="set-threads" min="1" max="64"></div>
+      </div>
+      <div class="form-row"><label>既定の参加人数（0＝自動）</label><input type="number" id="set-speakers" min="0" max="30"></div>
+      <p class="hint">配置手順は bin/README.txt・models/README.txt を参照。</p>
+      <div class="btn-row">
+        <button id="btn-set-recheck" class="btn outline">再チェック</button>
+        <button id="btn-set-save" class="btn primary">保存して戻る</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- テンプレ編集モーダル -->
+<div id="modal-template" class="modal hidden">
+  <div class="modal-box">
+    <h3>テンプレート編集</h3>
+    <div class="form-row"><label>対象</label>
+      <div class="add-row">
+        <select id="tpl-select"></select>
+        <button id="btn-tpl-new" class="btn tiny outline">新規</button>
+        <button id="btn-tpl-delete" class="btn tiny danger">削除</button>
+      </div>
+    </div>
+    <div class="form-row"><label>名前</label><input id="tpl-name"></div>
+    <div class="form-row"><label>内容（Markdown）</label><textarea id="tpl-content" rows="14" spellcheck="false"></textarea></div>
+    <p class="hint">変数：{{title}} {{date}} {{time_range}} {{location}} {{attendees}} {{agenda}} {{decisions}} {{todos}} {{notes}} {{transcript}} {{duration}}</p>
+    <div class="btn-row">
+      <button id="btn-tpl-save" class="btn primary">保存</button>
+      <button id="btn-tpl-close" class="btn ghost">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- プレビューモーダル -->
+<div id="modal-preview" class="modal hidden">
+  <div class="modal-box wide">
+    <h3>プレビュー（Markdown）</h3>
+    <pre id="preview-body" class="preview"></pre>
+    <div class="btn-row"><button id="btn-preview-close" class="btn ghost">閉じる</button></div>
+  </div>
+</div>
+
+<!-- 話者選択ポップアップ -->
+<div id="speaker-menu" class="speaker-menu hidden"></div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="app.js"></script>
+<script src="editor.js"></script>
+</body>
+</html>

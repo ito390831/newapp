@@ -1,0 +1,20 @@
+{
+  "name": "gijiroku-local",
+  "version": "1.0.0",
+  "description": "完全ローカル会議議事録アプリ（録音→whisper.cpp文字起こし→sherpa-onnx話者分離→議事録編集）",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win",
+    "test": "node test/run-tests.js"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "docx": "^9.7.1",
+    "sherpa-onnx-node": "^1.13.4"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  }
+}

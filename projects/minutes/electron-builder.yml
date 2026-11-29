@@ -1,0 +1,22 @@
+# 既知NG対策（NokiKanri事例）:
+# - package.json の "main" と files の対応を明示し、electron-builder による main 不整合を防止
+# - ネイティブモジュール(sherpa-onnx)と子プロセス用ワーカーは asar 外に展開必須
+appId: local.gijiroku
+productName: GijirokuLocal
+directories:
+  output: dist
+files:
+  - src/**/*
+  - templates/**/*
+  - package.json
+asarUnpack:
+  - node_modules/sherpa-onnx-node/**
+  - node_modules/sherpa-onnx-win-x64/**
+  - src/main/pipeline/**
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
