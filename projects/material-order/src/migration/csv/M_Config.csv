@@ -1,0 +1,15 @@
+﻿config_key,config_value,description
+MAIL_TO,honsha-kanrika@example.co.jp,本社宛先
+MAIL_CC_DEFAULT,,共通CC
+MAIL_SUBJECT_TPL,【材料発注】{DATE} {FACTORY},件名テンプレ
+MAIL_TO_DEPT,本社管理課,PDF宛先部署
+SENDER_COMPANY,株式会社サンプル,PDF差出
+PDF_TEMPLATE_ID,,TPL_発注書 のDocs ID(要設定)
+PDF_FOLDER_ID,,PDF保存先Drive ID(要設定)
+BACKUP_FOLDER_ID,,Backup Drive ID(要設定)
+DEADLINE_WARN_DAYS,3,連休前警告日数
+USAGE_WINDOW_DAYS,30,消費量集計期間
+REPLENISH_TARGET_DAYS,14,補充目標日数
+EXCESS_DAYS,60,過剰判定日数
+RECEIVE_REMIND_HOURS,24,未受領リマインド
+BACKUP_KEEP_DAILY,30,日次バックアップ世代

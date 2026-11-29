@@ -1,0 +1,46 @@
+■プロジェクト固有ルール (MaterialOrder システム開発)
+
+## 対象システム
+- 材料発注書システム (Excel VBA / xlsm)
+- 製造業・複数工場(AB/C/D/D2F)対応
+- 現行: v11.0.0(在庫ブック連携機能追加)
+- 連携先: 在庫管理ブック MaterialInventory_YYYY.xlsx
+
+## コーディング規約
+- VBA: CP932 / CRLF / Option Explicit必須
+- CodeName命名: sh + 機能名 (英数のみ)
+- 定数命名: SCREAMING_SNAKE_CASE
+- 関数命名: PascalCase
+- ログ出力: WriteLog 経由(LOG_ALL/WARN/ERROR)
+
+## 材料名照合ルール (v11.0.0確定)
+- 全角SP→半角SP変換
+- 連続SP→1個
+- 前後trim
+- マッピング表ヘルプ行除外: 「【」先頭・「例:」「例：」先頭・空セル
+
+## 既存資産の不変条件
+- 在庫ブックのシート構造(行5曜日/行6日付/行7サブヘッダ/工場見出し行8/37/87/93)
+- 発注ブックの列定義(COL_NO=1 ... COL_LAST=18)
+- HOMEシート設定セル位置(C30-C37, C56-C65)
+- 全12シート(材料在庫2026.1〜12)+ _改修情報 + _材料マッピング 構成
+
+## 作業時の前提
+- v10.2.3 を基準として改修
+- 在庫ブック側は読み書き両方発生(タスクYの転記処理)
+- 全工場とも複数曜日入力対応(月〜金)
+- shToday(当日出力シート)はBuildTodayOutput経由で動的生成
+- 転記タイミング: メール作成成功後・MarkSentRowsForFactory呼出前
+- 転記失敗してもメール送信は確定(エラーは📝転記エラーシートに記録)
+
+## v11.0.0 追加要素
+- modInventoryLink.bas (新規モジュール)
+- 📝転記エラー シート(CodeName=shInventoryError)
+- HOME C63=在庫ブックパス / C64=連携ON/OFF(1/0) / C65=重複時挙動(1=加算/2=上書き/3=スキップ)
+
+## 残課題
+- VBE側手動: 📝転記エラー CodeName設定・xlsm保存・HOMEボタン配置
+- SetupButtons改修(在庫ブック関連ボタン2個追加)
+- SetupGuide_v11_0_0.pdf 更新
+- UserGuide_v11_0_0.pdf 更新
+- UserGuide_QuickRef_v11_0_0.pdf 更新

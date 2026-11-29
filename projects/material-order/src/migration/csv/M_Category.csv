@@ -1,0 +1,12 @@
+﻿category_id,name,sort_order,is_active
+CAT-01,神星,1,TRUE
+CAT-02,ウベ,2,TRUE
+CAT-03,東レ,3,TRUE
+CAT-04,レオナ,4,TRUE
+CAT-05,その他PA,5,TRUE
+CAT-06,トヨラック,6,TRUE
+CAT-07,ノバテック,7,TRUE
+CAT-08,その他PP,8,TRUE
+CAT-09,ジュラコン,9,TRUE
+CAT-10,ペルプレン,10,TRUE
+CAT-11,その他,11,TRUE

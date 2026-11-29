@@ -1,0 +1,9 @@
+﻿location_id,name,factory_id,is_active
+LOC-01,材料倉庫(棚),,TRUE
+LOC-02,材料倉庫(床),,TRUE
+LOC-03,AB工場間通路,AB,TRUE
+LOC-04,C工場,C,TRUE
+LOC-05,D工場倉庫,D,TRUE
+LOC-06,材料倉庫,,TRUE
+LOC-07,D工場,D,TRUE
+LOC-08,D工場倉庫前緑の棚,D,TRUE

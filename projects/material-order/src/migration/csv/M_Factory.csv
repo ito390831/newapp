@@ -1,0 +1,5 @@
+﻿factory_id,factory_name,manager_email,cc_emails,sort_order,is_active
+AB,AB工場,,,1,TRUE
+C,C工場,,,2,TRUE
+D,D工場,,,3,TRUE
+D2F,D2F工場,,,4,TRUE
