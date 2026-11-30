@@ -1,0 +1,1076 @@
+<!DOCTYPE html>
+<!-- v4（2026-10-29）: 納期管理モニターの枠内表示に対応（送信完了・操作中の合図）。送信成功後の履歴保存失敗を送信失敗扱いしない -->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>遅延連絡入力</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&family=DM+Mono:wght@400;500&display=swap');
+
+  :root {
+    --bg: #f0f4f8;
+    --surface: #ffffff;
+    --surface2: #f8fafc;
+    --border: #dde3ea;
+    --border-focus: #7eb8f7;
+    --delay:   #e05a3a; --delay-bg: #fff4f1; --delay-light: #fde8e2;
+    --kaibai:  #2e7fcf; --kaibai-bg: #f0f7ff; --kaibai-light: #daeeff;
+    --senkou:  #3a9e6a; --senkou-bg: #f0faf5; --senkou-light: #cdf0df;
+    --text: #1e2a3a; --text-mid: #4a5a72; --text-muted: #8a99b0;
+    --header-bg: #2c3e5a;
+    --radius: 14px; --radius-sm: 8px;
+    --shadow: 0 2px 8px rgba(44,62,90,0.10);
+    --shadow-card: 0 1px 4px rgba(44,62,90,0.08);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    font-family: 'Noto Sans JP', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    padding-bottom: 130px;
+    font-size: 15px;
+  }
+
+  .app-header {
+    position: sticky; top: 0; z-index: 100;
+    background: var(--header-bg);
+    padding: 12px 16px 10px;
+    display: flex; align-items: center; justify-content: space-between;
+    box-shadow: 0 2px 10px rgba(44,62,90,0.18);
+  }
+  .app-title { font-size: 16px; font-weight: 700; color: #fff; letter-spacing: 0.04em; }
+  .mode-pill { font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; letter-spacing: 0.06em; }
+  .mode-pill.am { background: #d4f0e4; color: #1a6b40; }
+  .mode-pill.pm { background: #dce8ff; color: #1a3a8a; }
+  .today-label { font-size: 11px; color: rgba(255,255,255,0.65); font-family: 'DM Mono', monospace; }
+
+  .common-section {
+    background: var(--surface);
+    border-bottom: 3px solid var(--border);
+    padding: 14px 16px 16px;
+    box-shadow: var(--shadow);
+  }
+  .common-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+
+  .field-label {
+    display: block; font-size: 12px; font-weight: 700;
+    color: var(--text-mid); letter-spacing: 0.07em; margin-bottom: 6px;
+  }
+
+  .date-display {
+    background: var(--surface2); border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm); padding: 12px 12px;
+    font-family: 'DM Mono', monospace; font-size: 15px;
+    font-weight: 500; color: var(--text); letter-spacing: 0.05em;
+  }
+
+  .tanto-wrap { position: relative; }
+  .tanto-input {
+    width: 100%; background: #fff; border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm); color: var(--text);
+    font-family: 'Noto Sans JP', sans-serif; font-size: 16px;
+    padding: 12px 36px 12px 12px; outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s; -webkit-appearance: none;
+  }
+  .tanto-input:focus { border-color: var(--border-focus); box-shadow: 0 0 0 3px rgba(126,184,247,0.2); }
+  .tanto-arrow { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 10px; pointer-events: none; }
+
+  .tanto-dropdown {
+    display: none; position: absolute; top: 100%; left: 0; right: 0;
+    background: var(--surface); border: 1.5px solid var(--border-focus);
+    border-top: none; border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+    z-index: 50; box-shadow: var(--shadow); max-height: 160px; overflow-y: auto;
+  }
+  .tanto-dropdown.open { display: block; }
+  .tanto-option {
+    padding: 13px 12px; font-size: 15px; color: var(--text); cursor: pointer;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .tanto-option:last-child { border-bottom: none; }
+  .tanto-option:active { background: var(--surface2); }
+  .tanto-del {
+    font-size: 12px; color: var(--text-muted); padding: 4px 8px;
+    border: 1px solid var(--border); border-radius: 4px;
+    background: none; cursor: pointer; font-family: 'Noto Sans JP', sans-serif;
+  }
+
+  .shift-toggle {
+    display: grid; grid-template-columns: 1fr 1fr;
+    border: 1.5px solid var(--border); border-radius: var(--radius-sm); overflow: hidden;
+  }
+  .shift-btn {
+    padding: 13px; background: var(--surface2); color: var(--text-muted);
+    border: none; font-family: 'Noto Sans JP', sans-serif;
+    font-size: 14px; font-weight: 700; cursor: pointer; transition: all 0.18s;
+  }
+  .shift-btn.active-am { background: #d4f0e4; color: #1a6b40; }
+  .shift-btn.active-pm { background: #dce8ff; color: #1a3a8a; }
+
+  .sections-wrap { padding: 10px 12px 0; }
+
+  .section {
+    background: var(--surface); border-radius: var(--radius);
+    margin-bottom: 10px; box-shadow: var(--shadow-card);
+    overflow: hidden; border: 1.5px solid var(--border);
+  }
+  .section-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 14px; cursor: pointer; user-select: none;
+  }
+  .section-header:active { background: var(--surface2); }
+  .section-header-left { display: flex; align-items: center; gap: 9px; }
+  .section-icon {
+    width: 34px; height: 34px; border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 17px; flex-shrink: 0;
+  }
+  .section-title { font-size: 14px; font-weight: 700; }
+  .section-badge { font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 20px; }
+  .toggle-arrow { font-size: 11px; color: var(--text-muted); transition: transform 0.2s; flex-shrink: 0; }
+  .toggle-arrow.open { transform: rotate(180deg); }
+
+  .sec-delay  .section-icon { background: var(--delay-light); }
+  .sec-delay  .section-title { color: var(--delay); }
+  .sec-delay  .section-badge { background: var(--delay-light); color: var(--delay); }
+  .sec-delay  { border-left: 3px solid var(--delay); }
+  .sec-kaibai .section-icon { background: var(--kaibai-light); }
+  .sec-kaibai .section-title { color: var(--kaibai); }
+  .sec-kaibai .section-badge { background: var(--kaibai-light); color: var(--kaibai); }
+  .sec-kaibai { border-left: 3px solid var(--kaibai); }
+  .sec-senkou .section-icon { background: var(--senkou-light); }
+  .sec-senkou .section-title { color: var(--senkou); }
+  .sec-senkou .section-badge { background: var(--senkou-light); color: var(--senkou); }
+  .sec-senkou { border-left: 3px solid var(--senkou); }
+
+  .section-body {
+    display: none; padding: 0 14px 14px;
+    background: var(--surface2); border-top: 1px solid var(--border);
+  }
+  .section-body.open { display: block; }
+
+  .presence-toggle { display: flex; gap: 8px; padding: 12px 0 10px; }
+  .presence-btn {
+    flex: 1; padding: 12px; border-radius: var(--radius-sm);
+    font-family: 'Noto Sans JP', sans-serif; font-size: 13px; font-weight: 700;
+    cursor: pointer; transition: all 0.15s; text-align: center;
+    border: 1.5px solid var(--border); background: var(--surface); color: var(--text-muted);
+  }
+  .presence-btn.nashi.active { background: #f0f2f5; color: var(--text-muted); border-color: #c8d0dc; }
+  .presence-btn.ari.active[data-sec="delay"]  { background: var(--delay-bg);  color: var(--delay);  border-color: var(--delay); }
+  .presence-btn.ari.active[data-sec="kaibai"] { background: var(--kaibai-bg); color: var(--kaibai); border-color: var(--kaibai); }
+  .presence-btn.ari.active[data-sec="senkou"] { background: var(--senkou-bg); color: var(--senkou); border-color: var(--senkou); }
+
+  /* 挽回チェックリスト */
+  .kaibai-source {
+    background: var(--surface); border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm); padding: 10px 12px; margin-bottom: 10px;
+  }
+  .kaibai-source-label {
+    font-size: 11px; font-weight: 700; color: var(--text-muted);
+    letter-spacing: 0.06em; margin-bottom: 8px; display: block;
+  }
+  .kaibai-check-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 11px 8px; border-radius: 6px; cursor: pointer;
+    border-bottom: 1px solid var(--border); transition: background 0.1s;
+  }
+  .kaibai-check-item:last-child { border-bottom: none; }
+  .kaibai-check-item:active { background: var(--surface2); }
+  .kaibai-check-item input[type="checkbox"] {
+    width: 22px; height: 22px; flex-shrink: 0; cursor: pointer;
+    accent-color: var(--kaibai);
+  }
+  .kaibai-check-text { font-size: 13px; color: var(--text); line-height: 1.4; }
+  .kaibai-check-sub { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+  .kaibai-source-empty { font-size: 12px; color: var(--text-muted); padding: 6px 0; }
+
+  .entry-cards { display: none; }
+  .entry-cards.visible { display: block; }
+
+  .entry-card {
+    background: var(--surface); border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm); padding: 14px; margin-bottom: 8px;
+    box-shadow: var(--shadow-card);
+  }
+  .entry-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .entry-num { font-family: 'DM Mono', monospace; font-size: 11px; font-weight: 500; padding: 3px 10px; border-radius: 20px; }
+  .entry-num[data-sec="delay"]  { background: var(--delay-light);  color: var(--delay); }
+  .entry-num[data-sec="kaibai"] { background: var(--kaibai-light); color: var(--kaibai); }
+  .entry-num[data-sec="senkou"] { background: var(--senkou-light); color: var(--senkou); }
+
+  .card-actions { display: flex; gap: 6px; }
+  .del-btn {
+    background: none; border: 1px solid #dde3ea; color: var(--text-muted);
+    border-radius: 6px; padding: 6px 12px; font-size: 12px; cursor: pointer;
+    font-family: 'Noto Sans JP', sans-serif;
+  }
+  .split-btn {
+    background: var(--kaibai-light); border: 1px solid var(--kaibai);
+    color: var(--kaibai); border-radius: 6px; padding: 6px 12px;
+    font-size: 12px; font-weight: 700; cursor: pointer;
+    font-family: 'Noto Sans JP', sans-serif;
+  }
+
+  .fg2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .fg3 { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .f1  { margin-bottom: 10px; }
+  .f1:last-child { margin-bottom: 0; }
+  /* ===== 数量2Way入力 ===== */
+  .qty-block { border:1px solid #dde3ea; border-radius:8px; padding:10px; background:#f8f9fb; margin-bottom:10px; }
+  .qty-direct { margin-bottom:6px; }
+  .qty-direct input { background:#fff; width:100%; }
+  .qty-divider { display:flex; align-items:center; gap:6px; color:#aaa; font-size:11px; margin-bottom:6px; }
+  .qty-divider::before,.qty-divider::after { content:''; flex:1; height:1px; background:#dde3ea; }
+  .qty-formula { display:grid; grid-template-columns:1fr auto 1fr auto 1fr; align-items:center; gap:4px; }
+  .qty-formula input { text-align:center; width:100%; }
+  .qty-formula input[readonly] { background:#eee; color:#888; }
+  .qty-op { text-align:center; font-weight:bold; color:#aaa; padding:0 2px; }
+  .nohin-date input { border-color:#a8c0e0; background:#f0f6ff; }
+
+  input[type="text"] {
+    width: 100%; background: #fff; border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm); color: var(--text);
+    font-family: 'Noto Sans JP', sans-serif; font-size: 16px;
+    padding: 12px 11px; outline: none;
+    transition: border-color 0.15s, box-shadow 0.15s; -webkit-appearance: none;
+  }
+  input[type="text"]:focus { border-color: var(--border-focus); box-shadow: 0 0 0 3px rgba(126,184,247,0.18); }
+
+  .add-btn {
+    width: 100%; padding: 13px; background: var(--surface);
+    border: 1.5px dashed var(--border); border-radius: var(--radius-sm);
+    color: var(--text-muted); font-family: 'Noto Sans JP', sans-serif;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+    margin-top: 4px; letter-spacing: 0.04em;
+  }
+
+  .pm-only { display: none; }
+  body.pm-mode .pm-only { display: block; }
+  body.pm-mode .am-only { display: none; }
+
+  .suggest-wrap { position: relative; }
+  .suggest-dropdown {
+    display: none; position: absolute; top: 100%; left: 0; right: 0;
+    background: var(--surface); border: 1.5px solid var(--border-focus);
+    border-top: none; border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+    z-index: 80; box-shadow: var(--shadow); max-height: 220px; overflow-y: auto;
+  }
+  .suggest-dropdown.open { display: block; }
+  .suggest-option {
+    padding: 13px 12px; font-size: 15px; color: var(--text); cursor: pointer;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .suggest-option:last-child { border-bottom: none; }
+  .suggest-option:active { background: var(--surface2); }
+  .suggest-del {
+    font-size: 12px; color: var(--text-muted); padding: 4px 8px;
+    border: 1px solid var(--border); border-radius: 4px;
+    background: none; cursor: pointer; font-family: 'Noto Sans JP', sans-serif;
+    flex-shrink: 0; margin-left: 8px;
+  }
+
+  .submit-area {
+    position: fixed; bottom: 0; left: 0; right: 0;
+    padding: 10px 14px 14px;
+    background: rgba(240,244,248,0.97);
+    border-top: 1.5px solid var(--border);
+    backdrop-filter: blur(10px);
+  }
+  .submit-btn {
+    width: 100%; padding: 16px;
+    background: linear-gradient(135deg, #2c5282, #3a7bd5);
+    border: none; border-radius: var(--radius);
+    color: #fff; font-family: 'Noto Sans JP', sans-serif;
+    font-size: 16px; font-weight: 700; letter-spacing: 0.08em;
+    cursor: pointer; box-shadow: 0 3px 12px rgba(44,82,130,0.35);
+  }
+  .submit-btn:disabled { opacity: 0.6; }
+  .submit-note { text-align: center; font-size: 11px; color: var(--text-muted); margin-top: 6px; }
+
+  .spinner {
+    display: inline-block; width: 16px; height: 16px;
+    border: 2px solid rgba(255,255,255,0.4);
+    border-top-color: #fff; border-radius: 50%;
+    animation: spin 0.7s linear infinite; margin-right: 8px; vertical-align: middle;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .overlay {
+    display: none; position: fixed; inset: 0;
+    background: rgba(30,42,58,0.55); z-index: 200;
+    align-items: center; justify-content: center;
+  }
+  .overlay.show { display: flex; }
+  .overlay-card {
+    background: var(--surface); border-radius: 20px;
+    padding: 32px 24px; text-align: center;
+    max-width: 310px; width: 90%;
+    box-shadow: 0 8px 32px rgba(30,42,58,0.18);
+  }
+  .overlay-icon { font-size: 52px; margin-bottom: 14px; }
+  .overlay-title { font-size: 19px; font-weight: 700; color: var(--text); margin-bottom: 8px; }
+  .overlay-sub { font-size: 13px; color: var(--text-mid); line-height: 1.9; }
+  .overlay-close {
+    margin-top: 22px; padding: 13px 36px;
+    background: linear-gradient(135deg, #2c5282, #3a7bd5);
+    border: none; border-radius: 10px; color: #fff;
+    font-family: 'Noto Sans JP', sans-serif; font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+  .overlay-card.error .overlay-title { color: var(--delay); }
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div>
+    <div class="app-title">遅延連絡入力</div>
+    <div class="today-label" id="todayLabel"></div>
+  </div>
+  <span class="mode-pill am" id="modePill">午前便</span>
+</header>
+
+<div class="common-section">
+  <div class="common-row">
+    <div>
+      <label class="field-label">連絡日付</label>
+      <div class="date-display" id="dateDisplay"></div>
+    </div>
+    <div>
+      <label class="field-label">担当者</label>
+      <div class="tanto-wrap">
+        <input type="text" class="tanto-input" id="tantoInput"
+               placeholder="氏名を入力" autocomplete="off"
+               oninput="onTantoInput()" onfocus="showDropdown()" onblur="hideDropdown()">
+        <span class="tanto-arrow">▼</span>
+        <div class="tanto-dropdown" id="tantoDropdown"></div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <label class="field-label">送信区分</label>
+    <div class="shift-toggle">
+      <button class="shift-btn active-am" id="btnAM" onclick="setShift('am')">☀️ 午前便連絡</button>
+      <button class="shift-btn" id="btnPM" onclick="setShift('pm')">🌇 午後便連絡</button>
+    </div>
+  </div>
+</div>
+
+<div class="sections-wrap">
+
+  <!-- 午前便遅れ(AM) -->
+  <div class="section sec-delay am-only">
+    <div class="section-header" onclick="toggleSection('gozen')">
+      <div class="section-header-left">
+        <div class="section-icon">🚚</div>
+        <div class="section-title">午前便遅れ</div>
+        <span class="section-badge" id="badge-gozen">なし</span>
+      </div>
+      <span class="toggle-arrow open" id="arrow-gozen">▼</span>
+    </div>
+    <div class="section-body open" id="body-gozen">
+      <div class="presence-toggle">
+        <button class="presence-btn nashi active" data-sec="delay" onclick="setPresence('gozen','nashi',this)">✕ 無し</button>
+        <button class="presence-btn ari" data-sec="delay" onclick="setPresence('gozen','ari',this)">✓ あり → 入力</button>
+      </div>
+      <div class="entry-cards" id="cards-gozen"></div>
+      <button class="add-btn" id="addbtn-gozen" style="display:none" onclick="addCard('gozen','delay')">＋ 件を追加</button>
+    </div>
+  </div>
+
+  <!-- フタバ遅れ(AM) 納品先なし -->
+  <div class="section sec-delay am-only">
+    <div class="section-header" onclick="toggleSection('futaba')">
+      <div class="section-header-left">
+        <div class="section-icon">🚚</div>
+        <div class="section-title">フタバ遅れ</div>
+        <span class="section-badge" id="badge-futaba">なし</span>
+      </div>
+      <span class="toggle-arrow open" id="arrow-futaba">▼</span>
+    </div>
+    <div class="section-body open" id="body-futaba">
+      <div class="presence-toggle">
+        <button class="presence-btn nashi active" data-sec="delay" onclick="setPresence('futaba','nashi',this)">✕ 無し</button>
+        <button class="presence-btn ari" data-sec="delay" onclick="setPresence('futaba','ari',this)">✓ あり → 入力</button>
+      </div>
+      <div class="entry-cards" id="cards-futaba"></div>
+      <button class="add-btn" id="addbtn-futaba" style="display:none" onclick="addCard('futaba','delay_nonohinsaki')">＋ 件を追加</button>
+    </div>
+  </div>
+
+  <!-- 午後便遅れ(PM) -->
+  <div class="section sec-delay pm-only">
+    <div class="section-header" onclick="toggleSection('gogo')">
+      <div class="section-header-left">
+        <div class="section-icon">🚚</div>
+        <div class="section-title">午後便遅れ</div>
+        <span class="section-badge" id="badge-gogo">なし</span>
+      </div>
+      <span class="toggle-arrow open" id="arrow-gogo">▼</span>
+    </div>
+    <div class="section-body open" id="body-gogo">
+      <div class="presence-toggle">
+        <button class="presence-btn nashi active" data-sec="delay" onclick="setPresence('gogo','nashi',this)">✕ 無し</button>
+        <button class="presence-btn ari" data-sec="delay" onclick="setPresence('gogo','ari',this)">✓ あり → 入力</button>
+      </div>
+      <div class="entry-cards" id="cards-gogo"></div>
+      <button class="add-btn" id="addbtn-gogo" style="display:none" onclick="addCard('gogo','delay')">＋ 件を追加</button>
+    </div>
+  </div>
+
+  <!-- 村上開明堂遅れ(PM) 納品先なし -->
+  <div class="section sec-delay pm-only">
+    <div class="section-header" onclick="toggleSection('murakami')">
+      <div class="section-header-left">
+        <div class="section-icon">🚚</div>
+        <div class="section-title">村上開明堂遅れ</div>
+        <span class="section-badge" id="badge-murakami">なし</span>
+      </div>
+      <span class="toggle-arrow open" id="arrow-murakami">▼</span>
+    </div>
+    <div class="section-body open" id="body-murakami">
+      <div class="presence-toggle">
+        <button class="presence-btn nashi active" data-sec="delay" onclick="setPresence('murakami','nashi',this)">✕ 無し</button>
+        <button class="presence-btn ari" data-sec="delay" onclick="setPresence('murakami','ari',this)">✓ あり → 入力</button>
+      </div>
+      <div class="entry-cards" id="cards-murakami"></div>
+      <button class="add-btn" id="addbtn-murakami" style="display:none" onclick="addCard('murakami','delay_nonohinsaki')">＋ 件を追加</button>
+    </div>
+  </div>
+
+  <!-- 先行納入（AM・PM共通） -->
+  <div class="section sec-senkou">
+    <div class="section-header" onclick="toggleSection('senkou')">
+      <div class="section-header-left">
+        <div class="section-icon">📦</div>
+        <div class="section-title">先行納入連絡</div>
+        <span class="section-badge" id="badge-senkou">なし</span>
+      </div>
+      <span class="toggle-arrow open" id="arrow-senkou">▼</span>
+    </div>
+    <div class="section-body open" id="body-senkou">
+      <div class="presence-toggle">
+        <button class="presence-btn nashi active" data-sec="senkou" onclick="setPresence('senkou','nashi',this)">✕ 無し</button>
+        <button class="presence-btn ari" data-sec="senkou" onclick="setPresence('senkou','ari',this)">✓ あり → 入力</button>
+      </div>
+      <div class="entry-cards" id="cards-senkou"></div>
+      <button class="add-btn" id="addbtn-senkou" style="display:none" onclick="addCard('senkou','delay')">＋ 件を追加</button>
+    </div>
+  </div>
+
+  <!-- 挽回連絡（AM・PM共通） -->
+  <div class="section sec-kaibai">
+    <div class="section-header" onclick="toggleSection('kaibai')">
+      <div class="section-header-left">
+        <div class="section-icon">🔄</div>
+        <div class="section-title">挽回連絡</div>
+        <span class="section-badge" id="badge-kaibai">なし</span>
+      </div>
+      <span class="toggle-arrow open" id="arrow-kaibai">▼</span>
+    </div>
+    <div class="section-body open" id="body-kaibai">
+      <div class="presence-toggle">
+        <button class="presence-btn nashi active" data-sec="kaibai" onclick="setPresence('kaibai','nashi',this)">✕ 無し</button>
+        <button class="presence-btn ari" data-sec="kaibai" onclick="setPresence('kaibai','ari',this)">✓ あり → 入力</button>
+      </div>
+      <div id="kaibai-source-wrap" style="display:none">
+        <div class="kaibai-source">
+          <span class="kaibai-source-label">📋 遅延入力から引き継ぐ（任意）</span>
+          <div id="kaibai-source-list"></div>
+        </div>
+      </div>
+      <div class="entry-cards" id="cards-kaibai"></div>
+      <button class="add-btn" id="addbtn-kaibai" style="display:none" onclick="addCard('kaibai','kaibai')">＋ 新規で追加</button>
+    </div>
+  </div>
+
+</div>
+
+<div class="submit-area">
+  <button class="submit-btn" id="submitBtn" onclick="submitForm()">
+    ▶ 送信する（メール＋フォルダ保存）
+  </button>
+  <div class="submit-note">Gmailで本社へ自動送信・Googleドライブに自動保存</div>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="overlay-card" id="overlayCard">
+    <div class="overlay-icon" id="overlayIcon">✅</div>
+    <div class="overlay-title" id="overlayTitle">送信完了</div>
+    <div class="overlay-sub" id="overlayMsg"></div>
+    <button class="overlay-close" onclick="closeOverlay()">閉じる</button>
+  </div>
+</div>
+
+<script>
+// ===== 初期データ =====
+const HINBAN_SENO_MASTER = {"00181-40610":["Q510"],"00186-50611":["Q512"],"01120-00500":["283"],"08489-30220":["F849"],"12161-97501":["D801"],"16268-37100":["C864"],"16268-37120":["C865"],"16305-25030":["G732"],"16577-37090":["C898"],"16577-F0020":["C867"],"16577-V1010":["K018"],"17301-S7S-0000-901":["S000"],"17311-MGS-M000-901":["MG1"],"17313-MGS-M000":["MG3"],"22U54-25140":["D586"],"22U97-92381":["D609"],"33993-18020":["B256"],"42680-53020":["G332"],"43446-12010":["D278"],"45230-E0140":["H840"],"53128-26010":["E238"],"55539-33170-C3":["N581"],"67281-35040":["D661"],"67282-35010":["D389"],"67869-22010":["A992","D236"],"70157-10700":["J176"],"70157-20700":["J177"],"75530-10130":["K045"],"77212-11070":["D452"],"77291-15010":["D173"],"77292-15010":["D754"],"82169-15350":["W382"],"89413-32075":["158","A031"],"89442-56852":["001"],"89678-26040":["D826"],"9-02920-05760":["D709"],"9-16577-24090":["B011"],"9-16577-25060":["B890"],"9-16577-37090":["B573"],"9-16577-37140":["B018"],"9-16577-V1010":["B900"],"9-16577-V2010":["B954"],"9-33993-18020":["S449"],"9-72410-39080":["D068"],"9-73036-47130":["D023"],"9-73870-48040":["L105"],"9-73870-62010":["L104"],"9-77153-0AP00":["D461"],"9-77182-33010":["L067"],"9-77183-12040":["L065"],"9-77183-45010":["L097"],"9-90044-12047":["S542"],"9-GF321-01610":["D417"],"9-GF321-04940":["D960"],"9-GF321-12890":["D464"],"9-GF321-16110":["D459"],"9-GF321-16130":["D998"],"9-GF321-16140":["D999"],"9-GF321-16150":["D996"],"9-GF321-16160":["D460"],"9-GF321-20320":["D227"],"9-GF321-20330":["D226"],"9-GF321-20660":["D451"],"9-GF321-20670":["D452"],"9-GF321-20720":["D453"],"9-GF321-21320":["D009"],"9-GF321-21500":["D456"],"9-GF321-21510":["D457"],"9-GF321-22350":["D120"],"9-GF321-22490":["D980"],"9-GF321-23010":["D981"],"9-GF510-00560":["D092"],"9-GF510-01010":["D854"],"9-GF510-01050":["D135"],"9-GF510-01790":["D088"],"9-GF511-06140":["D853","D857"],"9-GF511-08900":["D128"],"9-GF511-11540":["D852"],"9-GF511-12850":["D090","D858"],"9-GF511-17610":["D143","D178"],"9-GF511-17680":["D856"],"9-GF591-02600":["D179"],"9-GF591-02610":["D180"],"9-GF990-04310":["B038"],"9-GF990-04510":["B052"],"9-GF991-25600":["D191","D306"],"9-GF991-26360":["D313"],"9-GF991-31440":["D316"],"9-GF991-33420":["D318"],"9-GF991-34750":["D330"],"9-GF991-37710":["D335"],"9-GF991-37730":["D337"],"9-GF991-41060-D":["D675"],"9-GF991-41110":["D676"],"9-GF991-43240":["D347"],"9-GF991-43260":["D349"],"9-GH099-85170":["B943","E001"],"9-GH199-09520":["S862"],"9-GH399-03100":["S773"],"9-GH399-05390":["D080"],"9-GH699-40980":["E010"],"9-GH699-71760":["B945","E008","E011"],"9-GH699-89320":["E003"],"90044-12048":["D842"],"90044-13034":["C464"],"90406-10023":["C599"],"90412-05002":["B002","B158","D112"],"90413-04001":["C466"],"90413-04005":["C215","C500"],"90413-04006":["F473"],"90414-04001":["C396"],"90464-00239":["C469"],"90464-00840":["C203"],"90467-08011":["C653"],"90950-01539":["A840","F052","N177"],"90950-01970":["A124","D584"],"97690-1130B":["D066"],"FC007-50102-902":["ｵ41"],"FC046-M0111-901":["4L11"],"FC088-M0401-901":["EL13"],"FC089-M1101-901":["FCM4"],"FC095-M0101-901":["PH1"],"FC138-M0101-901":["NS01"],"FC138-M0201-901":["NS02"],"FC210-M0501-901":["PS5"],"FC230-M1300-901":["5A13"],"FC230-M2000-901":["5A20"],"FC230-M3000-901":["5A30"],"FC326-M0101-901":["MS61"],"FC326-M0201-901":["MS62"],"FC326-M0301-901":["MS63"],"G11D2-52010":["G964"],"G92D1-58020":["U409"],"G92E1-B1010":["G560"],"GF991-41110":["K166"],"GH099-38180":["C386"],"GH099-51010":["K139"],"GH099-85170":["K135"],"GH699-82450":["K137"],"GH999-02720":["C594"],"GH999-03310":["H003"],"MD124-67660":["Q345"],"PV1P1-51900":["K014"],"S7153-10020":["D493"],"S7153-33030":["D467"]};
+const UKIRE_MASTER = ["4C2","4D2","4E2","4F2","4G2","4S1","4X2","5E9","5J1","5J4","5J8","5K1","5K2","5K8","5L1","5M4","5M5","5N3","5W3"];
+
+// ===== 未納管理データ（GASから取得） =====
+let _mininItems = null; // null=未取得, []=取得済み空, [...]=取得済み
+
+function loadMininItems(callback) {
+  if (_mininItems !== null) { callback(_mininItems); return; }
+  google.script.run
+    .withSuccessHandler(function(json) {
+      try { _mininItems = JSON.parse(json || '[]'); } catch(e) { _mininItems = []; }
+      callback(_mininItems);
+    })
+    .withFailureHandler(function() { _mininItems = []; callback([]); })
+    .getUnpaidItems();
+}
+
+// ===== 日付 =====
+const today = new Date();
+const yyyy = today.getFullYear();
+const mm   = String(today.getMonth()+1).padStart(2,'0');
+const dd   = String(today.getDate()).padStart(2,'0');
+const dateStr = `${yyyy}/${mm}/${dd}`;
+document.getElementById('dateDisplay').textContent = dateStr;
+document.getElementById('todayLabel').textContent  = dateStr;
+
+// ===== 担当者 =====
+const TANTO_KEY = 'tanto_list_chien';
+function getTantoList() { try { return JSON.parse(localStorage.getItem(TANTO_KEY)||'[]'); } catch(e) { return []; } }
+function saveTantoList(list) { localStorage.setItem(TANTO_KEY, JSON.stringify(list)); }
+function renderDropdown(filter) {
+  const list = getTantoList().filter(n=>filter===undefined||n.includes(filter));
+  const dd = document.getElementById('tantoDropdown');
+  if (!list.length) { dd.innerHTML=''; dd.classList.remove('open'); return; }
+  dd.innerHTML = list.map(name=>`
+    <div class="tanto-option" onmousedown="selectTanto('${name}')">
+      <span>${name}</span>
+      <button class="tanto-del" onmousedown="event.stopPropagation();deleteTanto('${name}')">削除</button>
+    </div>`).join('');
+  dd.classList.add('open');
+}
+function onTantoInput() { renderDropdown(document.getElementById('tantoInput').value); }
+function showDropdown()  { renderDropdown(document.getElementById('tantoInput').value); }
+function hideDropdown()  { setTimeout(()=>document.getElementById('tantoDropdown').classList.remove('open'),150); }
+function selectTanto(name) { document.getElementById('tantoInput').value=name; document.getElementById('tantoDropdown').classList.remove('open'); }
+function deleteTanto(name) { saveTantoList(getTantoList().filter(n=>n!==name)); renderDropdown(); }
+function addTantoIfNew(name) {
+  if (!name) return;
+  const list = getTantoList();
+  if (!list.includes(name)) { list.unshift(name); saveTantoList(list); }
+}
+
+// ===== 品番→背番号マップ =====
+const HINBAN_SENO_KEY = 'hinban_seno_extra';
+function getHinbanSenoMap() {
+  try {
+    const extra = JSON.parse(localStorage.getItem(HINBAN_SENO_KEY)||'{}');
+    const merged = {};
+    for (const [h, arr] of Object.entries(HINBAN_SENO_MASTER)) merged[h] = [...arr];
+    for (const [h, arr] of Object.entries(extra)) {
+      if (!merged[h]) merged[h] = [];
+      arr.forEach(s=>{ if(!merged[h].includes(s)) merged[h].push(s); });
+    }
+    return merged;
+  } catch(e) { return Object.assign({}, HINBAN_SENO_MASTER); }
+}
+function addHinbanSeno(hinban, seno) {
+  if (!hinban || !seno) return;
+  const master = HINBAN_SENO_MASTER[hinban] || [];
+  if (master.includes(seno)) return;
+  try {
+    const extra = JSON.parse(localStorage.getItem(HINBAN_SENO_KEY)||'{}');
+    if (!extra[hinban]) extra[hinban] = [];
+    if (!extra[hinban].includes(seno)) { extra[hinban].push(seno); localStorage.setItem(HINBAN_SENO_KEY, JSON.stringify(extra)); }
+  } catch(e) {}
+}
+function getSenoForHinban(hinban) {
+  if (!hinban) return [];
+  return getHinbanSenoMap()[hinban] || [];
+}
+
+// ===== 受入リスト =====
+const UKIRE_KEY = 'ukire_extra';
+function getUkireList() {
+  try {
+    const extra = JSON.parse(localStorage.getItem(UKIRE_KEY)||'[]');
+    const merged = [...UKIRE_MASTER];
+    extra.forEach(v=>{ if(!merged.includes(v)) merged.push(v); });
+    return merged;
+  } catch(e) { return [...UKIRE_MASTER]; }
+}
+function addUkireValue(val) {
+  if (!val || UKIRE_MASTER.includes(val)) return;
+  try {
+    const extra = JSON.parse(localStorage.getItem(UKIRE_KEY)||'[]');
+    if (!extra.includes(val)) { extra.unshift(val); localStorage.setItem(UKIRE_KEY, JSON.stringify(extra.slice(0,30))); }
+  } catch(e) {}
+}
+
+// ===== 品番サジェスト =====
+const HINBAN_KEY = 'sg_hinban';
+function getHinbanList() { try { return JSON.parse(localStorage.getItem(HINBAN_KEY)||'[]'); } catch(e) { return []; } }
+function addHinbanValue(val) {
+  if (!val) return;
+  const list = getHinbanList().filter(v=>v!==val);
+  list.unshift(val);
+  localStorage.setItem(HINBAN_KEY, JSON.stringify(list.slice(0,30)));
+}
+
+// ===== 汎用サジェスト =====
+const SUGGEST_FIELDS = ['riyu','nohinsaki','kaibai_yotei','biko'];
+const SUGGEST_PREFIX = 'sg_';
+function getSuggestList(field) { try { return JSON.parse(localStorage.getItem(SUGGEST_PREFIX+field)||'[]'); } catch(e) { return []; } }
+function saveSuggestList(field, list) { localStorage.setItem(SUGGEST_PREFIX+field, JSON.stringify(list)); }
+function addSuggestValue(field, value) {
+  if (!value || !SUGGEST_FIELDS.includes(field)) return;
+  const list = getSuggestList(field).filter(v=>v!==value);
+  list.unshift(value);
+  saveSuggestList(field, list.slice(0,20));
+}
+
+// ===== サジェストUI =====
+// ===== 数量2Way入力ブロック =====
+function qtyBlock(qtyName, label, uid) {
+  const capName  = qtyName + '_cap';
+  const boxName  = qtyName + '_box';
+  const resId    = uid + '-' + qtyName + '-res';
+  return `
+    <div class="qty-block">
+      <label class="field-label">${label}</label>
+      <div class="qty-direct">
+        <input type="text" name="${qtyName}" placeholder="直接入力"
+          oninput="onQtyDirect('${uid}','${qtyName}')">
+      </div>
+      <div class="qty-divider">または 収容数×箱数</div>
+      <div class="qty-formula">
+        <input type="text" name="${capName}" placeholder="収容数"
+          oninput="onQtyFormula('${uid}','${qtyName}')">
+        <span class="qty-op">×</span>
+        <input type="text" name="${boxName}" placeholder="箱数"
+          oninput="onQtyFormula('${uid}','${qtyName}')">
+        <span class="qty-op">=</span>
+        <input type="text" id="${resId}" placeholder="―" readonly>
+      </div>
+    </div>`;
+}
+
+function onQtyFormula(uid, qtyName) {
+  const card   = document.querySelector(`[data-uid="${uid}"]`);
+  const cap    = parseFloat(card.querySelector(`[name="${qtyName}_cap"]`).value) || 0;
+  const box    = parseFloat(card.querySelector(`[name="${qtyName}_box"]`).value) || 0;
+  const resEl  = document.getElementById(uid + '-' + qtyName + '-res');
+  if (cap && box) {
+    const r = cap * box;
+    card.querySelector(`[name="${qtyName}"]`).value = r;
+    if (resEl) resEl.value = r;
+  } else {
+    if (resEl) resEl.value = '';
+  }
+}
+
+function onQtyDirect(uid, qtyName) {
+  const card  = document.querySelector(`[data-uid="${uid}"]`);
+  card.querySelector(`[name="${qtyName}_cap"]`).value = '';
+  card.querySelector(`[name="${qtyName}_box"]`).value = '';
+  const resEl = document.getElementById(uid + '-' + qtyName + '-res');
+  if (resEl) resEl.value = '';
+}
+
+function suggestInput(name, placeholder, uid, type) {
+  return `<input type="text" name="${name}" placeholder="${placeholder}" autocomplete="off"
+    oninput="onSuggestInput(this,'${uid}','${name}','${type||''}')"
+    onfocus="onSuggestFocus(this,'${uid}','${name}','${type||''}')"
+    onblur="onSuggestBlur('${uid}','${name}')">`;
+}
+
+function renderSuggest(uid, field, filter, type) {
+  const ddId = 'sg-'+uid+'-'+field;
+  const dd = document.getElementById(ddId);
+  if (!dd) return;
+  let list = [];
+  if (type === 'hinban') {
+    list = getHinbanList().filter(v=>!filter||v.toLowerCase().includes(filter.toLowerCase()));
+  } else if (type === 'seno') {
+    const card = dd.closest('.entry-card');
+    const hinbanVal = card ? (card.querySelector('input[name="hinban"]')||{}).value||'' : '';
+    list = getSenoForHinban(hinbanVal.trim()).filter(v=>!filter||v.includes(filter));
+  } else if (type === 'ukire') {
+    list = getUkireList().filter(v=>!filter||v.includes(filter));
+  } else {
+    list = getSuggestList(field).filter(v=>!filter||v.includes(filter));
+  }
+  if (!list.length) { dd.innerHTML=''; dd.classList.remove('open'); return; }
+  const canDel = !['hinban','seno','ukire'].includes(type);
+  dd.innerHTML = list.map(v=>{
+    const esc = v.replace(/\\/g,'\\\\').replace(/'/g,"\\'");
+    return `<div class="suggest-option" onmousedown="selectSuggest('${uid}','${field}','${esc}','${type||''}')">
+      <span>${v}</span>
+      ${canDel?`<button class="suggest-del" onmousedown="event.stopPropagation();deleteSuggestItem('${field}','${esc}','${uid}')">削除</button>`:''}
+    </div>`;
+  }).join('');
+  dd.classList.add('open');
+}
+
+function onSuggestInput(inp, uid, field, type) { renderSuggest(uid, field, inp.value, type); }
+function onSuggestFocus(inp, uid, field, type) { renderSuggest(uid, field, inp.value, type); }
+function onSuggestBlur(uid, field) {
+  setTimeout(()=>{ const dd=document.getElementById('sg-'+uid+'-'+field); if(dd) dd.classList.remove('open'); },150);
+}
+function selectSuggest(uid, field, value, type) {
+  const dd = document.getElementById('sg-'+uid+'-'+field);
+  if (!dd) return;
+  const inp = dd.previousElementSibling;
+  if (inp) {
+    inp.value = value;
+    if (type === 'hinban') setTimeout(()=>renderSuggest(uid,'seno','','seno'),0);
+  }
+  dd.classList.remove('open');
+}
+function deleteSuggestItem(field, value, uid) {
+  saveSuggestList(field, getSuggestList(field).filter(v=>v!==value));
+  renderSuggest(uid, field, '', '');
+}
+
+// ===== カード管理 =====
+const cardCounts = {};
+
+function delayFields(uid, noNohinsaki, isSenkou) {
+  const yoteiLabel = isSenkou ? '先行納入日' : '挽回予定';
+  const riyuLabel  = isSenkou ? '先行理由'   : '遅延理由';
+  const nohinsaki_block = noNohinsaki ? `
+    <div class="f1"><label class="field-label">${yoteiLabel}</label><div class="suggest-wrap">${suggestInput('kaibai_yotei','日付/未定',uid,'kaibai_yotei')}<div class="suggest-dropdown" id="sg-${uid}-kaibai_yotei"></div></div></div>`
+  : `
+    <div class="fg2">
+      <div><label class="field-label">納品先</label><div class="suggest-wrap">${suggestInput('nohinsaki','納品先',uid,'nohinsaki')}<div class="suggest-dropdown" id="sg-${uid}-nohinsaki"></div></div></div>
+      <div><label class="field-label">${yoteiLabel}</label><div class="suggest-wrap">${suggestInput('kaibai_yotei','日付/未定',uid,'kaibai_yotei')}<div class="suggest-dropdown" id="sg-${uid}-kaibai_yotei"></div></div></div>
+    </div>`;
+  return `
+    <div class="fg3">
+      <div><label class="field-label">品番</label><div class="suggest-wrap">${suggestInput('hinban','品番',uid,'hinban')}<div class="suggest-dropdown" id="sg-${uid}-hinban"></div></div></div>
+      <div><label class="field-label">背番号</label><div class="suggest-wrap">${suggestInput('seno','背番号',uid,'seno')}<div class="suggest-dropdown" id="sg-${uid}-seno"></div></div></div>
+      <div><label class="field-label">受入</label><div class="suggest-wrap">${suggestInput('ukire','受入',uid,'ukire')}<div class="suggest-dropdown" id="sg-${uid}-ukire"></div></div></div>
+    </div>
+    <div class="fg2">
+      ${qtyBlock('juchusu','受注数',uid)}
+      ${qtyBlock('shukka','出荷数',uid)}
+    </div>
+    <div class="fg2">
+      <div class="nohin-date"><label class="field-label">顧客納入日 🗓</label><input type="text" name="nohinDate" placeholder="例：5/25"></div>
+      <div></div>
+    </div>
+    ${nohinsaki_block}
+    <div class="f1"><label class="field-label">${riyuLabel}</label><div class="suggest-wrap">${suggestInput('riyu',riyuLabel,uid,'riyu')}<div class="suggest-dropdown" id="sg-${uid}-riyu"></div></div></div>`;
+}
+
+function kaibaiFields(uid) {
+  return `
+    <div class="fg3">
+      <div><label class="field-label">品番</label><div class="suggest-wrap">${suggestInput('hinban','品番',uid,'hinban')}<div class="suggest-dropdown" id="sg-${uid}-hinban"></div></div></div>
+      <div><label class="field-label">背番号</label><div class="suggest-wrap">${suggestInput('seno','背番号',uid,'seno')}<div class="suggest-dropdown" id="sg-${uid}-seno"></div></div></div>
+      <div><label class="field-label">受入</label><div class="suggest-wrap">${suggestInput('ukire','受入',uid,'ukire')}<div class="suggest-dropdown" id="sg-${uid}-ukire"></div></div></div>
+    </div>
+    <div class="fg2">
+      <div class="nohin-date"><label class="field-label">顧客納入日 🗓</label><input type="text" name="nohinDate" placeholder="例：5/25"></div>
+      ${qtyBlock('shukka','出荷数',uid)}
+    </div>
+    <div class="fg2">
+      <div><label class="field-label">納品先</label><div class="suggest-wrap">${suggestInput('nohinsaki','納品先',uid,'nohinsaki')}<div class="suggest-dropdown" id="sg-${uid}-nohinsaki"></div></div></div>
+      <div></div>
+    </div>
+    <div class="fg2">
+      <div><label class="field-label">出荷日</label><input type="text" name="shukkaDate" placeholder="出荷日"></div>
+      <div><label class="field-label">備考</label><div class="suggest-wrap">${suggestInput('biko','備考',uid,'biko')}<div class="suggest-dropdown" id="sg-${uid}-biko"></div></div></div>
+    </div>`;
+}
+
+function addCard(secId, type, prefill) {
+  if (!cardCounts[secId]) cardCounts[secId] = 0;
+  cardCounts[secId]++;
+  const num = cardCounts[secId];
+  const colorKey = secId==='senkou'?'senkou':(secId==='kaibai'?'kaibai':'delay');
+  const uid = secId+'_'+num;
+  const container = document.getElementById('cards-'+secId);
+  const card = document.createElement('div');
+  card.className = 'entry-card';
+  card.id = `card-${secId}-${num}`;
+  card.dataset.uid = uid;
+  const isKaibai = type === 'kaibai';
+  const noNohinsaki = type === 'delay_nonohinsaki';
+  const splitBtn = isKaibai ? `<button class="split-btn" onclick="splitCard('${secId}',${num})">✂ 分割</button>` : '';
+  card.innerHTML = `
+    <div class="entry-card-header">
+      <span class="entry-num" data-sec="${colorKey}">#${num}</span>
+      <div class="card-actions">${splitBtn}<button class="del-btn" onclick="removeCard('${secId}',${num})">✕ 削除</button></div>
+    </div>
+    ${isKaibai ? kaibaiFields(uid) : delayFields(uid, noNohinsaki, secId==='senkou')}`;
+  container.appendChild(card);
+  container.classList.add('visible');
+
+  // プリフィル
+  if (prefill) {
+    setTimeout(()=>{
+      const c = document.getElementById(`card-${secId}-${num}`);
+      if (!c) return;
+      ['hinban','seno','ukire','nohinDate','shukka','nohinsaki','shukkaDate','biko'].forEach(f=>{
+        if (prefill[f]) { const inp=c.querySelector(`input[name="${f}"]`); if(inp) inp.value=prefill[f]; }
+      });
+      // 品番がセットされたら背番号候補を更新
+      if (prefill.hinban) renderSuggest(uid,'seno','','seno');
+    },0);
+  }
+
+  updateBadge(secId);
+  setTimeout(()=>card.scrollIntoView({behavior:'smooth',block:'nearest'}),100);
+}
+
+function removeCard(secId, num) {
+  const card = document.getElementById(`card-${secId}-${num}`);
+  if (!card) return;
+  const hasInput = Array.from(card.querySelectorAll('input[name]')).some(inp=>inp.value.trim());
+  if (hasInput && !confirm('入力内容が消えますが削除しますか？')) return;
+  card.remove();
+  if (!document.getElementById('cards-'+secId).querySelectorAll('.entry-card').length) cardCounts[secId]=0;
+  updateBadge(secId);
+}
+
+function splitCard(secId, num) {
+  const card = document.getElementById(`card-${secId}-${num}`);
+  if (!card) return;
+  const prefill = {};
+  card.querySelectorAll('input[name]').forEach(inp=>{ prefill[inp.name]=inp.value.trim(); });
+  addCard(secId, 'kaibai', prefill);
+}
+
+function updateBadge(secId) {
+  const count = document.getElementById('cards-'+secId).querySelectorAll('.entry-card').length;
+  document.getElementById('badge-'+secId).textContent = count>0?`${count}件`:'あり';
+}
+
+function toggleSection(id) {
+  document.getElementById('body-'+id).classList.toggle('open');
+  document.getElementById('arrow-'+id).classList.toggle('open');
+}
+
+function setPresence(secId, state, btn) {
+  btn.parentElement.querySelectorAll('.presence-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  const addbtn = document.getElementById('addbtn-'+secId);
+  const cards  = document.getElementById('cards-'+secId);
+  if (state === 'ari') {
+    addbtn.style.display = 'block';
+    document.getElementById('badge-'+secId).textContent = 'あり';
+    if (secId === 'kaibai') {
+      renderKaibaiSourceList();
+      document.getElementById('kaibai-source-wrap').style.display = 'block';
+      if (cardCounts[secId]) cards.classList.add('visible');
+    } else {
+      if (!cardCounts[secId]) {
+        addCard(secId, ['futaba','murakami'].includes(secId)?'delay_nonohinsaki':'delay');
+      } else { cards.classList.add('visible'); }
+    }
+  } else {
+    addbtn.style.display = 'none';
+    cards.classList.remove('visible');
+    document.getElementById('badge-'+secId).textContent = 'なし';
+    if (secId === 'kaibai') document.getElementById('kaibai-source-wrap').style.display = 'none';
+  }
+}
+
+// ===== 挽回チェックリスト =====
+function getDelaySections() {
+  const isAM = !document.body.classList.contains('pm-mode');
+  const ids = isAM ? ['gozen','futaba'] : ['gogo','murakami'];
+  const items = [];
+  ids.forEach(secId=>{
+    document.getElementById('cards-'+secId).querySelectorAll('.entry-card').forEach(card=>{
+      const obj = {_secId:secId};
+      card.querySelectorAll('input[name]').forEach(inp=>{ obj[inp.name]=inp.value.trim(); });
+      if (obj.hinban||obj.seno) items.push(obj);
+    });
+  });
+  return items;
+}
+
+function mergeKaibaiItems(delayCards, mininData) {
+  const delayKeys = new Set(
+    delayCards.filter(c=>c.hinban).map(c=>c.hinban.trim()+"|"+(c.nohinDate||"").trim())
+  );
+  const mininItems = mininData
+    .filter(m=>{ const k=m.hinban.trim()+"|"+(m.nohinDate||"").trim(); return !delayKeys.has(k); })
+    .map(m=>({...m, _source:"minin", shukka:String(m.minin||"")}));
+  const delayItems = delayCards.filter(c=>c.hinban).map(c=>({...c, _source:"delay"}));
+  return [...delayItems, ...mininItems];
+}
+
+function renderKaibaiSourceList() {
+  const wrap = document.getElementById('kaibai-source-list');
+  wrap.innerHTML = '<div class="kaibai-source-empty">読み込み中...</div>';
+  loadMininItems(function(mininData) {
+    const delayCards = getDelaySections();
+    const items = mergeKaibaiItems(delayCards, mininData);
+    wrap._items = items;
+    if (!items.length) {
+      wrap.innerHTML = '<div class="kaibai-source-empty">遅延入力・未納残件がありません（下の「新規で追加」から入力してください）</div>';
+      return;
+    }
+    wrap.innerHTML = items.map((item,i)=>{
+      const src = item._source === "minin" ? '<span style="font-size:10px;color:#c0392b;margin-left:4px;">[未納残件]</span>' : '<span style="font-size:10px;color:#2980b9;margin-left:4px;">[遅延入力]</span>';
+      const label = [item.hinban, item.seno?'背番号:'+item.seno:'', item.ukire?'受入:'+item.ukire:''].filter(Boolean).join(' / ');
+      const sub = [
+        item.nohinsaki ? '納品先: '+item.nohinsaki : '',
+        item.nohinDate ? '顧客納入日: '+item.nohinDate : '',
+        item._source==="minin" && item.minin ? '未納数量: '+item.minin : '',
+      ].filter(Boolean).join(' ／ ');
+      return `<label class="kaibai-check-item">
+        <input type="checkbox" id="ksrc-${i}" onchange="onKaibaiSourceCheck(this,${i})">
+        <div>
+          <div class="kaibai-check-text">${label||'（品番未入力）'}${src}</div>
+          ${sub?`<div class="kaibai-check-sub">${sub}</div>`:''}
+        </div>
+      </label>`;
+    }).join('');
+  });
+}
+
+function onKaibaiSourceCheck(cb, idx) {
+  const items = document.getElementById('kaibai-source-list')._items||[];
+  const item = items[idx];
+  if (!item) return;
+  if (cb.checked) {
+    const prefill = {
+      hinban:    item.hinban    || "",
+      seno:      item.seno      || "",
+      ukire:     item.ukire     || "",
+      nohinDate: item.nohinDate || "",
+      shukka:    item.shukka    || (item.minin ? String(item.minin) : ""),
+      nohinsaki: item.nohinsaki || "",
+      shukkaDate:"",
+      biko:      "",
+    };
+    addCard('kaibai','kaibai',prefill);
+  } else {
+    const cards = document.getElementById('cards-kaibai').querySelectorAll('.entry-card');
+    let targetCard = null;
+    for (let i=cards.length-1;i>=0;i--) {
+      const inp = cards[i].querySelector('input[name="hinban"]');
+      if (inp && inp.value.trim()===(item.hinban||'')) { targetCard=cards[i]; break; }
+    }
+    if (targetCard) {
+      const hasExtra = Array.from(targetCard.querySelectorAll('input[name]'))
+        .some(inp=>!['hinban','seno','ukire'].includes(inp.name)&&inp.value.trim());
+      if (hasExtra && !confirm('入力内容が消えますが削除しますか？')) { cb.checked=true; return; }
+      targetCard.remove();
+      if (!document.getElementById('cards-kaibai').querySelectorAll('.entry-card').length) cardCounts['kaibai']=0;
+      updateBadge('kaibai');
+    }
+  }
+}
+
+function setShift(mode) {
+  const pill = document.getElementById('modePill');
+  if (mode==='am') {
+    document.body.classList.remove('pm-mode');
+    pill.className='mode-pill am'; pill.textContent='午前便';
+    document.getElementById('btnAM').className='shift-btn active-am';
+    document.getElementById('btnPM').className='shift-btn';
+  } else {
+    document.body.classList.add('pm-mode');
+    pill.className='mode-pill pm'; pill.textContent='午後便';
+    document.getElementById('btnPM').className='shift-btn active-pm';
+    document.getElementById('btnAM').className='shift-btn';
+  }
+  const wrap = document.getElementById('kaibai-source-wrap');
+  if (wrap.style.display!=='none') renderKaibaiSourceList();
+}
+
+// ===== データ収集 =====
+function collectSection(secId, name, type) {
+  const cards = document.getElementById('cards-'+secId).querySelectorAll('.entry-card');
+  const items = [];
+  cards.forEach(card=>{
+    const obj = {};
+    card.querySelectorAll('input[name]').forEach(inp=>{ obj[inp.name]=inp.value.trim(); });
+    if (Object.values(obj).some(v=>v)) items.push(obj);
+  });
+  return {name, type, items};
+}
+
+function saveAllSuggests(sections) {
+  sections.forEach(sec=>{
+    sec.items.forEach(item=>{
+      if (item.hinban) addHinbanValue(item.hinban);
+      if (item.hinban && item.seno) addHinbanSeno(item.hinban, item.seno);
+      if (item.ukire) addUkireValue(item.ukire);
+      ['riyu','nohinsaki','kaibai_yotei','biko'].forEach(f=>{ if(item[f]) addSuggestValue(f,item[f]); });
+    });
+  });
+}
+
+// ===== 送信 =====
+async function submitForm() {
+  const tanto = document.getElementById('tantoInput').value.trim();
+  if (!tanto) { alert('担当者名を入力してください'); document.getElementById('tantoInput').focus(); return; }
+  const isAM = !document.body.classList.contains('pm-mode');
+  const shift = isAM?'AM':'PM';
+  const sections = isAM
+    ? [collectSection('gozen','午前便遅れ','delay'),collectSection('futaba','フタバ遅れ','delay'),collectSection('senkou','先行納入連絡','senkou'),collectSection('kaibai','挽回連絡','kaibai')]
+    : [collectSection('gogo','午後便遅れ','delay'),collectSection('murakami','村上開明堂遅れ','delay'),collectSection('senkou','先行納入連絡','senkou'),collectSection('kaibai','挽回連絡','kaibai')];
+  const payload = {date:dateStr, shift, tanto, sections};
+  const btn = document.getElementById('submitBtn');
+  btn.disabled=true; btn.innerHTML='<span class="spinner"></span>送信中...';
+  try {
+    await new Promise((resolve,reject)=>{
+      google.script.run
+        .withSuccessHandler(r=>resolve(r))
+        .withFailureHandler(e=>reject(new Error(e.message||String(e))))
+        .processForm(JSON.stringify(payload));
+    });
+    _mininItems = null; // 送信後キャッシュリセット（次回引き継ぎ時に再取得）
+    notifyParent('nokikanri-delay-sent'); // 納期管理モニターの枠内なら送信完了を知らせる（直接開いた時は何も起きない）
+    try {
+      addTantoIfNew(tanto);
+      saveAllSuggests(sections);
+    } catch (e) {
+      // 担当者・入力候補の保存に失敗しても送信は完了している（枠内でブラウザが保存を拒否する場合がある）
+      console.warn('history save failed:', e);
+    }
+    showOverlay(true,`${dateStr}　${isAM?'午前便':'午後便'}連絡<br>担当：${tanto}<br><br>📧 本社へGmailで送信しました<br>💾 Googleドライブに保存しました`);
+  } catch(err) {
+    showOverlay(false,'通信エラーが発生しました。<br>ネットワーク接続を確認してください。<br><br>'+err.message);
+  } finally {
+    btn.disabled=false; btn.innerHTML='▶ 送信する（メール＋フォルダ保存）';
+  }
+}
+
+function showOverlay(success, msg) {
+  document.getElementById('overlayIcon').textContent  = success?'✅':'❌';
+  document.getElementById('overlayTitle').textContent = success?'送信完了':'送信失敗';
+  document.getElementById('overlayMsg').innerHTML = msg;
+  document.getElementById('overlayCard').className = 'overlay-card'+(success?'':' error');
+  document.getElementById('overlay').classList.add('show');
+}
+function closeOverlay() { document.getElementById('overlay').classList.remove('show'); }
+
+// ===== 納期管理モニター連携（モニターの枠内で表示された時のみ意味を持つ） =====
+// 送るのは合図の種類だけ（入力内容は送らない）。受け取る相手がいなければ何も起きない
+function notifyParent(type) {
+  try {
+    if (window.top && window.top !== window) window.top.postMessage({ type: type }, '*');
+  } catch (e) {}
+}
+// 操作中の合図（最大10秒に1回）：モニター側は10分間合図がなければダッシュボードへ戻る
+let _lastActivityAt = 0;
+function onUserActivity() {
+  const now = Date.now();
+  if (now - _lastActivityAt < 10000) return;
+  _lastActivityAt = now;
+  notifyParent('nokikanri-delay-activity');
+}
+['input', 'click', 'keydown', 'touchstart', 'scroll'].forEach(function(ev) {
+  document.addEventListener(ev, onUserActivity, { passive: true, capture: true });
+});
+</script>
+</body>
+</html>
